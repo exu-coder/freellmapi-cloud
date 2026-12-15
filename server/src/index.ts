@@ -16,7 +16,7 @@ import { applyDeclarativeConfigFromEnv } from './services/declarative-config.js'
 import { restoreDbBackupIfNeeded, startDbBackupPump } from './lib/db-backup.js';
 import { startBackupScheduler } from './services/backups.js';
 import { startRetentionSweep } from './services/request-retention.js';
-import { userCount } from './services/auth.js';
+import { userCount, createUser, normalizeEmail } from './services/auth.js';
 import { generateSetupCode } from './lib/setup-code.js';
 import { warnOnEnvDrift } from './lib/env-drift.js';
 import { warnOnRoutingOverrideDrift } from './services/model-weight-overrides.js';
@@ -66,9 +66,32 @@ async function main() {
     console.log(`[ratelimit] cleared ${expiredCooldowns} expired cooldown${expiredCooldowns === 1 ? '' : 's'}`);
   }
 
+  // Cloud/bootstrap convenience: allow provisioning the first dashboard account
+  // from environment variables so Render/Railway/Fly deployments don't depend on
+  // interactive setup-code capture. Only applies on a fresh install (no users).
+  if (userCount() === 0) {
+    const dashboardPassword = process.env.DASHBOARD_PASSWORD?.trim() || process.env.ADMIN_PASSWORD?.trim() || '';
+    const dashboardEmail = (process.env.DASHBOARD_EMAIL?.trim() || process.env.ADMIN_EMAIL?.trim() || 'admin@localhost');
+    if (dashboardPassword) {
+      if (dashboardPassword.length < 8) {
+        console.warn('[auth] DASHBOARD_PASSWORD/ADMIN_PASSWORD ignored: must be at least 8 characters.');
+      } else {
+        try {
+          createUser(dashboardEmail, dashboardPassword);
+          console.log(`[auth] Dashboard admin account created from environment (${normalizeEmail(dashboardEmail)}).`);
+        } catch (err: any) {
+          if (err?.code !== 'email_taken') {
+            console.warn(`[auth] Failed to create dashboard admin from environment: ${err?.message ?? err}`);
+          }
+        }
+      }
+    }
+  }
+
   // First-run hardening: when the dashboard is still unclaimed, mint a one-time
   // setup code and log it. A loopback browser can finish setup without it; a
   // remote caller must supply it (see routes/auth.ts). Regenerated each boot.
+  // Skip when an account was already provisioned (declarative config or env).
   if (userCount() === 0) {
     generateSetupCode();
   }

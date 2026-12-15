@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: freellmapi
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/ping
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      # Required: 64-char hex key (32 bytes). Generate with:
+      # node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+      - key: ENCRYPTION_KEY
+        sync: false
+      # Optional but recommended for cloud deploys: auto-creates the first
+      # dashboard admin on a fresh install (no setup code needed).
+      - key: DASHBOARD_EMAIL
+        value: admin@localhost
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      # Optional: trust Render's proxy headers for correct client IPs.
+      - key: TRUST_PROXY
+        value: "true"
+    disk:
+      name: freellmapi-data
+      mountPath: /app/server/data
+      sizeGB: 1
